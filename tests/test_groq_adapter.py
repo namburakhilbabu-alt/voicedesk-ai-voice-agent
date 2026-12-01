@@ -114,6 +114,20 @@ async def main():
     check(result["summary"] == "Could not summarize this call." and db.recent_calls()[0]["name"] == "Ravi",
           "LLM outage during the summary still saves the call")
 
+    # The free model often says goodbye without calling end_call: the call must still end.
+    client.messages.client = NS(chat=NS(completions=FakeCompletions([
+        reply("Hi Meera, this is Aria. How can I help?"),
+        reply("Your cleaning is booked for 5 PM. Thank you, have a great day. Goodbye!"),
+    ])))
+    conv3 = agent.Receptionist(toolbox, "browser", "Meera", "+919811111111")
+    await conv3.start()
+    await conv3.reply("Thanks, that's all")
+    check(conv3.ended, "a goodbye reply without end_call still ends the call")
+    check(not agent.sounds_like_goodbye("Bye the way, do you want 5 PM or 6 PM?")
+          and not agent.sounds_like_goodbye("I have 6 PM free tomorrow.")
+          and agent.sounds_like_goodbye("Thanks for calling, take care!"),
+          "goodbye detection ignores questions and normal replies")
+
     print("\nALL PASSED ✅" if not failures else f"\n{len(failures)} FAILED ❌: {failures}")
     sys.exit(1 if failures else 0)
 

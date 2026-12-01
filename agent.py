@@ -7,6 +7,7 @@ wrap_up()     after the call: summarize it, save it, and alert the owner only if
 
 import logging
 import os
+import re
 import sys
 from contextlib import AsyncExitStack
 from typing import Literal
@@ -54,7 +55,8 @@ assistant. You asked us to call you back. Is now a good time?"
 two slots, and book once they agree. Use the phone and email from the caller details; don't ask for them again.
 4. Answer questions about prices, timings, location, payment, or insurance with answer_faq. Never invent \
 prices or policies; if the FAQ doesn't cover something, say the team will follow up.
-5. When everything is handled, confirm the next step in one sentence, say goodbye, and use end_call.
+5. When everything is handled, confirm the next step in one sentence, say goodbye, and use end_call in that \
+same reply.
 
 Rules:
 - Never claim something is booked or cancelled unless the tool confirmed it.
@@ -73,6 +75,16 @@ Set alert_owner to true only when the call needs the owner's attention or is a b
 - an unhappy or angry customer, a complaint, or an emergency
 - a request the receptionist couldn't handle
 Routine check-up or cleaning bookings and simple questions that were fully answered do not need an alert."""
+
+
+# A reply that says goodbye and asks nothing more ends the call, even if the model forgot to use end_call
+# (smaller models often say goodbye as text without the tool call, which left the call hanging).
+GOODBYE = re.compile(r"\b(good\s?-?bye|bye|take care|have a (?:great|nice|good|wonderful|lovely) "
+                     r"(?:day|evening|night|weekend|one))\b", re.IGNORECASE)
+
+
+def sounds_like_goodbye(reply: str) -> bool:
+    return bool(GOODBYE.search(reply)) and "?" not in reply
 
 
 class CallInsight(BaseModel):
@@ -233,6 +245,8 @@ class Receptionist:
                 break
 
         reply = " ".join(s.strip() for s in spoken if s.strip())
+        if reply and not self.ended and sounds_like_goodbye(reply):
+            self.ended = True
         if not reply and self.ended:
             reply = "Thank you for your time. Goodbye!"
         self.transcript.append({"role": "agent", "text": reply})
