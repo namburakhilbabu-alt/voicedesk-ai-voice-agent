@@ -156,7 +156,9 @@ The **browser call** uses the same brain and wrap-up. Only the voice changes: Gr
 ├── notify.py         # Telegram and Gmail
 ├── config.py         # settings from .env
 ├── faq.md            # clinic knowledge the agent answers from
-├── Dockerfile        # container for Hugging Face Spaces or any Docker host
+├── Dockerfile        # container for the full app (phone calls) on any Docker host
+├── streamlit_app.py  # Streamlit version of the demo (free hosting on Streamlit Community Cloud)
+├── DEPLOY.md         # simple deploy guide (Windows-friendly)
 └── tests/
     ├── test_flow.py          # end-to-end test with a scripted Claude (no keys needed)
     └── test_groq_adapter.py  # the free Groq provider with a fake Groq API
@@ -239,6 +241,7 @@ API Keys → Create Key → `ANTHROPIC_API_KEY`.
 ```bash
 python app.py                                      # → http://localhost:7860
 cloudflared tunnel --url http://localhost:7860     # second terminal, for phone calls
+streamlit run streamlit_app.py                     # or: the Streamlit version (browser call only)
 ```
 
 Open **http://localhost:7860**, enter your name and number, tick the consent box, and click
@@ -271,88 +274,30 @@ claude mcp add voicedesk -- /full/path/to/.venv/bin/python /full/path/to/mcp_ser
 ```
 Then ask: *"What bookings do I have tomorrow?"* or *"Summarize today's calls."*
 
-### 5. Host it for free (Hugging Face Spaces)
+### 5. Host it for free (Streamlit Community Cloud)
 
-**Where to host, and why not Streamlit?** Twilio has to reach the app over public HTTPS (`/twilio/answer`,
-`/twilio/turn`, `/twilio/status`) during every phone call, and the app runs a background loop that places the
-call-backs. Streamlit Community Cloud only serves a Streamlit page: it can't expose those webhook routes or keep
-a background loop alive, so the phone part can't run there. VoiceDesk is already a FastAPI + Gradio app with a
-Dockerfile, so a free **Hugging Face Space (Docker)** runs the whole thing: web page, browser call, owner
-dashboard, and Twilio webhooks, at one permanent URL.
+`streamlit_app.py` is a Streamlit version of the demo: talk to Aria in the browser by voice or text, and watch
+bookings, call insights, and owner alerts on the dashboard. It uses the same agent, MCP tools, and database as
+`app.py`, and runs free on [Streamlit Community Cloud](https://share.streamlit.io) with the free Groq model.
 
-#### What it costs
-
-| Piece | Service | Free? |
-|---|---|---|
-| Hosting | Hugging Face Spaces, CPU basic | Free (sleeps after ~48 h without visitors; data resets on restart) |
-| AI brain | **Groq** with `LLM_PROVIDER=groq` | Free tier, no card (rate-limited: fine for a demo) |
-| AI brain (optional) | Claude Haiku via Anthropic | Paid, about a cent per call; set a spend limit |
-| Browser voice input | Groq Whisper (same `GROQ_API_KEY`) | Free tier |
-| Browser voice output | Edge-TTS | Free, no key |
-| Real phone calls | Twilio | Trial credit (about $15); trial calls only go to **verified** numbers and start with a short trial message |
-| Owner alerts | Telegram bot | Free |
-| Confirmation emails | Gmail app password | Free (free Spaces may block outgoing email; the booking still works) |
-
-The cheapest complete setup is **Groq + Edge-TTS + Telegram + Twilio trial = $0**.
-
-#### Step by step
-
-1. **Create the accounts (about 10 minutes)**
-   - [huggingface.co](https://huggingface.co): sign up (free).
-   - [console.groq.com](https://console.groq.com) → **API Keys** → *Create API key*. Copy it (`gsk_...`).
-   - *(For phone calls)* [twilio.com/try-twilio](https://www.twilio.com/try-twilio): sign up, verify your own
-     mobile, then in the Console copy the **Account SID** and **Auth Token**, and click **Get a phone number**.
-     Under **Phone Numbers → Verified Caller IDs** add every number you want the demo to call.
-     Under **Voice → Settings → Geo permissions** tick the country you are calling (e.g. India).
-   - *(For owner alerts)* In Telegram, message **@BotFather** → `/newbot` → copy the token. Send your new bot any
-     message, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `"chat":{"id": ...}`.
-
-2. **Create the Space:** Hugging Face → **New Space** → name it (e.g. `voicedesk`) → SDK **Docker** →
-   **Blank** → hardware **CPU basic (free)** → *Create Space*.
-
-3. **Upload the code:** in the Space, **Files → Add file → Upload files**, drag in everything from this repo
-   **except `README.md`** (the Space keeps its own README, which holds its settings) → *Commit*.
-   Or with git:
-   ```bash
-   git clone https://huggingface.co/spaces/<your-username>/voicedesk hf-space
-   cp -r agent.py app.py config.py db.py faq.md groq_llm.py mcp_server.py notify.py phone.py voice.py \
-         requirements.txt Dockerfile .dockerignore tests hf-space/
-   cd hf-space && git add . && git commit -m "Deploy VoiceDesk" && git push
+1. **share.streamlit.io** → sign in with GitHub → **Create app** → *Deploy a public app from GitHub*.
+2. Repository `namburakhilbabu-alt/voicedesk-ai-voice-agent`, branch `main`, main file `streamlit_app.py`.
+3. **Advanced settings** → Python **3.12** → Secrets:
+   ```toml
+   GROQ_API_KEY = "gsk_..."
    ```
-   (When git asks for a password, use a Hugging Face **access token** with *write* permission from
-   Settings → Access Tokens.)
+   (Optional: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` for owner alerts.)
+4. **Deploy.** The first build takes a few minutes.
 
-4. **Add settings:** Space → **Settings → Variables and secrets**. Use **New secret** for keys (Secrets are
-   hidden; Variables are public):
+**[DEPLOY.md](DEPLOY.md)** has the beginner walkthrough for Windows, every optional key, and a troubleshooting
+table.
 
-   | Name | Value | Type |
-   |---|---|---|
-   | `LLM_PROVIDER` | `groq` | Variable |
-   | `GROQ_API_KEY` | your `gsk_...` key | Secret |
-   | `PUBLIC_URL` | `https://<your-username>-voicedesk.hf.space` | Variable |
-   | `TWILIO_ACCOUNT_SID` | `AC...` | Secret |
-   | `TWILIO_AUTH_TOKEN` | Twilio auth token | Secret |
-   | `TWILIO_PHONE_NUMBER` | your Twilio number, e.g. `+15551234567` | Secret |
-   | `ALLOWED_PHONE_NUMBERS` | your verified number(s), comma-separated | Secret |
-   | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | from step 1 | Secret |
+**What about real phone calls?** Twilio has to reach the app over public HTTPS (`/twilio/answer`,
+`/twilio/turn`, `/twilio/status`) during a call, and a background loop places the call-backs. Streamlit can't
+expose those routes, so phone calls need the full `app.py`: run it locally with cloudflared (section 3), or on any
+host that runs the included `Dockerfile` with the `.env` keys set as environment variables and `PUBLIC_URL` set to
+the host's HTTPS address.
 
-   To use Claude instead, leave `LLM_PROVIDER` out and add `ANTHROPIC_API_KEY` as a Secret.
-   The exact Space URL is shown under the Space's **⋮ → Embed this Space → Direct URL**.
-
-5. **Wait for the build** (3-5 minutes, the status turns **Running**). Check
-   `https://<your-username>-voicedesk.hf.space/health`. It should show `"phone_calls": true` and the model name.
-
-6. **Twilio webhooks need no setup.** The app passes its own `PUBLIC_URL/twilio/...` addresses to Twilio with
-   every call it places, so you don't paste anything into the Twilio console.
-
-7. **Test it**
-   - **Browser call:** open the Space → enter a name → **🎧 Start call in browser** → allow the microphone →
-     record, or type.
-   - **Phone call:** enter your *verified* mobile → tick consent → **📞 Request a call back**. Your phone rings in
-     about 10 seconds (trial accounts first play a short Twilio message; press a key if asked).
-   - **Owner dashboard** tab: the booking, call log, and alert appear. Telegram gets hot-lead alerts.
-
-If something fails, open the Space's **Logs** tab; the troubleshooting table below covers the common errors.
 
 <details>
 <summary><b>🛠️ Troubleshooting</b></summary>

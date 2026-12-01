@@ -156,12 +156,25 @@ class Receptionist:
 
     async def start(self) -> str:
         n = db.now()
-        return await self._turn(
+        how = ("The customer started this call themselves from the clinic's website, so skip the call-back intro: "
+               "greet them by name, say you are the clinic's AI assistant, and ask how you can help. "
+               "Do not end the call." if self.channel == "browser" else "Start the call now.")
+        context = (
             f"[Call connected via {self.channel}. Now: {n:%A %Y-%m-%d %H:%M} ({config.TIMEZONE.key}).\n"
             f"Caller details: name={self.caller['name']}; phone={self.caller['phone']}; "
             f"email={self.caller['email'] or 'not given'}; reason from the form={self.caller['reason'] or 'not given'}.\n"
-            "Start the call now.]"
+            f"{how}]"
         )
+        reply = await self._turn(context)
+        if self.ended or not reply:
+            # The model hung up or said nothing before the customer spoke: greet anyway and keep the call open.
+            first_name = self.caller["name"].split()[0] if self.caller["name"].split() else "there"
+            reply = (f"Hi {first_name}, this is {config.AGENT_NAME}, {config.BUSINESS_NAME}'s AI assistant. "
+                     "How can I help you today?")
+            self.messages = [{"role": "user", "content": context}, {"role": "assistant", "content": reply}]
+            self.transcript = [{"role": "agent", "text": reply}]
+            self.ended = False
+        return reply
 
     async def reply(self, caller_text: str) -> str:
         caller_text = caller_text[:config.MAX_MESSAGE_CHARS]  # very long input costs tokens

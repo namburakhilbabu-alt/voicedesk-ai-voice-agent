@@ -36,7 +36,7 @@ TWILIO_AUTH_TOKEN = _env("TWILIO_AUTH_TOKEN")
 TWILIO_PHONE_NUMBER = _env("TWILIO_PHONE_NUMBER")
 TWILIO_VOICE = _env("TWILIO_VOICE", "Polly.Kajal-Neural")  # Indian-English neural voice
 TWILIO_LANGUAGE = _env("TWILIO_LANGUAGE", "en-IN")
-PUBLIC_URL = _env("PUBLIC_URL").rstrip("/")  # e.g. https://you-voicedesk.hf.space
+PUBLIC_URL = _env("PUBLIC_URL").rstrip("/")  # e.g. https://abc.trycloudflare.com
 
 # --- Notifications ---
 GMAIL_ADDRESS = _env("GMAIL_ADDRESS")
